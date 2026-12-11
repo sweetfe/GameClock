@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Clock — UTC Converter</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0c10;
+    --surface: #111318;
+    --border: #1e2230;
+    --accent: #00e5ff;
+    --accent2: #ff6b35;
+    --warn: #ffcc00;
+    --text: #e2e8f0;
+    --muted: #4a5568;
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Barlow', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background-image: 
+      radial-gradient(ellipse at 20% 50%, rgba(0,229,255,0.03) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 20%, rgba(255,107,53,0.03) 0%, transparent 50%);
+  }
+
+  .container {
+    width: 100%;
+    max-width: 480px;
+  }
+
+  .header {
+    margin-bottom: 28px;
+  }
+
+  .header h1 {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .header h2 {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    line-height: 1.1;
+  }
+
+  .header h2 span {
+    color: var(--accent);
+  }
+
+  /* Live clocks side by side */
+  .live-clocks {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .clock-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .clock-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .clock-card.utc::before { background: var(--accent); }
+  .clock-card.local::before { background: var(--accent2); }
+
+  .clock-label {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.25em;
+    margin-bottom: 8px;
+  }
+
+  .clock-card.utc .clock-label { color: var(--accent); }
+  .clock-card.local .clock-label { color: var(--accent2); }
+
+  .clock-time {
+    font-family: var(--mono);
+    font-size: 22px;
+    color: var(--text);
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .clock-date {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+
+  .tz-name {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 2px;
+    font-family: var(--mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Converter */
+  .converter {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+
+  .converter-title {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.25em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    margin-bottom: 16px;
+  }
+
+  .input-group {
+    flex: 1;
+  }
+
+  .input-group label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+
+  .input-group input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 18px;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.2s;
+    -webkit-appearance: none;
+  }
+
+  .input-group input:focus {
+    border-color: var(--accent);
+  }
+
+  .input-group input::placeholder {
+    color: var(--muted);
+  }
+
+  /* remove number spinners */
+  input[type=number]::-webkit-outer-spin-button,
+  input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+  input[type=number] { -moz-appearance: textfield; }
+
+  .ampm-toggle {
+    display: flex;
+    gap: 4px;
+  }
+
+  .ampm-btn {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .ampm-btn.active {
+    background: var(--accent);
+    color: var(--bg);
+    border-color: var(--accent);
+    font-weight: bold;
+  }
+
+  /* Result */
+  .result {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px;
+    min-height: 72px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    transition: border-color 0.3s;
+  }
+
+  .result.has-result {
+    border-color: var(--accent2);
+  }
+
+  .result.warning {
+    border-color: var(--warn);
+  }
+
+  .result-main {
+    flex: 1;
+  }
+
+  .result-label {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    margin-bottom: 4px;
+    text-transform: uppercase;
+  }
+
+  .result-time {
+    font-family: var(--mono);
+    font-size: 26px;
+    color: var(--accent2);
+    line-height: 1;
+  }
+
+  .result-time.empty {
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .result-day {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 3px;
+    font-family: var(--mono);
+  }
+
+  .verdict {
+    text-align: right;
+    min-width: 80px;
+  }
+
+  .verdict-emoji {
+    font-size: 28px;
+    line-height: 1;
+    margin-bottom: 2px;
+  }
+
+  .verdict-text {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  /* Reverse section */
+  .reverse {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+
+  .reverse-title {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.25em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+
+  .reverse-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+  }
+
+  .reverse-result {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-family: var(--mono);
+    font-size: 18px;
+    color: var(--accent);
+    min-width: 120px;
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+  }
+
+  /* DST badge */
+  .dst-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(255,204,0,0.1);
+    border: 1px solid rgba(255,204,0,0.3);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    color: var(--warn);
+    margin-bottom: 16px;
+  }
+
+  .dst-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--warn);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 4px 0 16px;
+  }
+
+  @media (max-width: 360px) {
+    .clock-time { font-size: 18px; }
+    .result-time { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h1>// GAME CLOCK</h1>
+    <h2>UTC <span>→</span> Your Time</h2>
+  </div>
+
+  <div id="dstBadge" class="dst-badge" style="display:none">
+    <span class="dst-dot"></span>
+    <span id="dstText">DST ACTIVE</span>
+  </div>
+
+  <!-- Live clocks -->
+  <div class="live-clocks">
+    <div class="clock-card utc">
+      <div class="clock-label">UTC / WORLD</div>
+      <div class="clock-time" id="liveUtc">--:--:--</div>
+      <div class="clock-date" id="liveUtcDate">---</div>
+    </div>
+    <div class="clock-card local">
+      <div class="clock-label">YOUR TIME</div>
+      <div class="clock-time" id="liveLocal">--:--:--</div>
+      <div class="clock-date" id="liveLocalDate">---</div>
+      <div class="tz-name" id="tzName">---</div>
+    </div>
+  </div>
+
+  <!-- UTC → Local converter -->
+  <div class="converter">
+    <div class="converter-title">// EVENT TIME: UTC → YOUR TIME</div>
+
+    <div class="input-row">
+      <div class="input-group" style="max-width:90px">
+        <label>Hour (UTC)</label>
+        <input type="number" id="utcHour" placeholder="19" min="0" max="23" maxlength="2">
+      </div>
+      <div class="input-group" style="max-width:70px">
+        <label>Min</label>
+        <input type="number" id="utcMin" placeholder="00" min="0" max="59" maxlength="2">
+      </div>
+    </div>
+
+    <div class="result" id="result">
+      <div class="result-main">
+        <div class="result-label">Your local time</div>
+        <div class="result-time empty" id="resultTime">enter a UTC time above</div>
+        <div class="result-day" id="resultDay"></div>
+      </div>
+      <div class="verdict" id="verdict"></div>
+    </div>
+  </div>
+
+  <!-- Reverse: Local → UTC -->
+  <div class="reverse">
+    <div class="reverse-title">// YOUR TIME → UTC (to tell others)</div>
+    <div class="reverse-row">
+      <div class="input-group" style="max-width:90px">
+        <label>Hour (local)</label>
+        <input type="number" id="localHour" placeholder="14" min="0" max="23" maxlength="2">
+      </div>
+      <div class="input-group" style="max-width:70px">
+        <label>Min</label>
+        <input type="number" id="localMin" placeholder="00" min="0" max="59" maxlength="2">
+      </div>
+      <div class="reverse-result" id="reverseResult">—</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // ── Detect timezone & DST ──────────────────────────────────────────
+  const userTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  document.getElementById('tzName').textContent = userTz;
+
+  function isDST(date) {
+    const jan = new Date(date.getFullYear(), 0, 1).getTimezoneOffset();
+    const jul = new Date(date.getFullYear(), 6, 1).getTimezoneOffset();
+    return date.getTimezoneOffset() < Math.max(jan, jul);
+  }
+
+  const now = new Date();
+  if (isDST(now)) {
+    const badge = document.getElementById('dstBadge');
+    badge.style.display = 'inline-flex';
+    document.getElementById('dstText').textContent = 'DST ACTIVE — auto-adjusted';
+  }
+
+  // ── Live clocks ────────────────────────────────────────────────────
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function tick() {
+    const now = new Date();
+
+    // UTC
+    document.getElementById('liveUtc').textContent =
+      `${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}:${pad(now.getUTCSeconds())}`;
+    document.getElementById('liveUtcDate').textContent =
+      now.toUTCString().slice(0,16);
+
+    // Local
+    document.getElementById('liveLocal').textContent =
+      `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+
+    const opts = { weekday:'short', month:'short', day:'numeric' };
+    document.getElementById('liveLocalDate').textContent =
+      now.toLocaleDateString(undefined, opts);
+  }
+
+  tick();
+  setInterval(tick, 1000);
+
+  // ── Verdict logic ──────────────────────────────────────────────────
+  function getVerdict(hour) {
+    if (hour >= 23 || hour < 5)  return { emoji: '😴', text: 'HARD PASS' };
+    if (hour >= 5  && hour < 7)  return { emoji: '😬', text: 'VERY EARLY' };
+    if (hour >= 7  && hour < 9)  return { emoji: '☕', text: 'EARLY' };
+    if (hour >= 9  && hour < 12) return { emoji: '✅', text: 'MORNING' };
+    if (hour >= 12 && hour < 14) return { emoji: '🎮', text: 'SOLID' };
+    if (hour >= 14 && hour < 18) return { emoji: '🎮', text: 'PRIME TIME' };
+    if (hour >= 18 && hour < 20) return { emoji: '✅', text: 'EVENING' };
+    if (hour >= 20 && hour < 22) return { emoji: '🌙', text: 'LATE' };
+    if (hour >= 22)              return { emoji: '😴', text: 'VERY LATE' };
+  }
+
+  // ── UTC → Local ────────────────────────────────────────────────────
+  function convertUtcToLocal() {
+    const hVal = document.getElementById('utcHour').value.trim();
+    const mVal = document.getElementById('utcMin').value.trim();
+
+    const resultEl   = document.getElementById('result');
+    const timeEl     = document.getElementById('resultTime');
+    const dayEl      = document.getElementById('resultDay');
+    const verdictEl  = document.getElementById('verdict');
+
+    if (hVal === '') {
+      timeEl.textContent = 'enter a UTC time above';
+      timeEl.className = 'result-time empty';
+      dayEl.textContent = '';
+      verdictEl.innerHTML = '';
+      resultEl.className = 'result';
+      return;
+    }
+
+    const h = parseInt(hVal, 10);
+    const m = parseInt(mVal || '0', 10);
+
+    if (isNaN(h) || h < 0 || h > 23 || isNaN(m) || m < 0 || m > 59) {
+      timeEl.textContent = 'invalid time';
+      timeEl.className = 'result-time empty';
+      dayEl.textContent = '';
+      verdictEl.innerHTML = '';
+      resultEl.className = 'result';
+      return;
+    }
+
+    // Build a UTC date using today's date
+    const now = new Date();
+    const utcDate = new Date(Date.UTC(
+      now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), h, m, 0
+    ));
+
+    const localH = utcDate.getHours();
+    const localM = utcDate.getMinutes();
+
+    // 12-hour format
+    const ampm = localH >= 12 ? 'PM' : 'AM';
+    const h12  = localH % 12 || 12;
+    const timeStr = `${h12}:${pad(localM)} ${ampm}`;
+
+    // Day diff
+    const todayLocal = new Date();
+    const diffDays = utcDate.getDate() - todayLocal.getDate();
+    let dayNote = 'TODAY';
+    if (diffDays === 1 || (diffDays < -20)) dayNote = 'TOMORROW';
+    else if (diffDays === -1 || diffDays > 20) dayNote = 'YESTERDAY';
+
+    timeEl.textContent = timeStr;
+    timeEl.className = 'result-time';
+    dayEl.textContent = dayNote;
+
+    const v = getVerdict(localH);
+    const isLate = localH >= 22 || localH < 5;
+    resultEl.className = 'result has-result' + (isLate ? ' warning' : '');
+
+    verdictEl.innerHTML = `
+      <div class="verdict-emoji">${v.emoji}</div>
+      <div class="verdict-text">${v.text}</div>
+    `;
+  }
+
+  // ── Local → UTC ────────────────────────────────────────────────────
+  function convertLocalToUtc() {
+    const hVal = document.getElementById('localHour').value.trim();
+    const mVal = document.getElementById('localMin').value.trim();
+    const revEl = document.getElementById('reverseResult');
+
+    if (hVal === '') { revEl.textContent = '—'; return; }
+
+    const h = parseInt(hVal, 10);
+    const m = parseInt(mVal || '0', 10);
+
+    if (isNaN(h) || h < 0 || h > 23 || isNaN(m) || m < 0 || m > 59) {
+      revEl.textContent = '??';
+      return;
+    }
+
+    const now = new Date();
+    const localDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0);
+    const utcH = localDate.getUTCHours();
+    const utcM = localDate.getUTCMinutes();
+
+    revEl.textContent = `${pad(utcH)}:${pad(utcM)} UTC`;
+  }
+
+  // ── Event listeners ────────────────────────────────────────────────
+  ['utcHour','utcMin'].forEach(id =>
+    document.getElementById(id).addEventListener('input', convertUtcToLocal)
+  );
+  ['localHour','localMin'].forEach(id =>
+    document.getElementById(id).addEventListener('input', convertLocalToUtc)
+  );
+</script>
+</body>
+</html>
